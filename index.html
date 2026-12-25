@@ -10,40 +10,52 @@
 <script>
 const canvas=document.querySelector('#game'),ctx=canvas.getContext('2d',{alpha:false});
 const mini=document.querySelector('#minimap'),mctx=mini.getContext('2d');
-const S=24,W=260,H=90,FPS=60;
-let dpr=1,cw=0,ch=0,cx=0,cy=0;
+const S=24,W=260,H=90;
+let cw=0,ch=0,cx=0,cy=0,frame=0,day=.22,sel=4;
 const world=Array.from({length:H},()=>Array(W).fill(0));
-const colors={1:'#7a4d2e',2:'#5a9e36',3:'#6d6a68',4:'#9b9b96',5:'#c6a54d',6:'#8b55bf',7:'#a5cbe0',8:'#b9a27a'};
-function noise(x){return Math.sin(x*.19)*7+Math.sin(x*.57)*3+Math.sin(x*.09)*11}
-for(let x=0;x<W;x++){let base=48+Math.floor(noise(x));for(let y=0;y<H;y++){if(y>base){world[y][x]=(y-base>7&&((x*17+y*13)%29===0)?3:1)}else if(y===base)world[y][x]=2;}}
-// caves
-for(let i=0;i<18;i++){let x=10+Math.random()*240,y=58+Math.random()*25,r=3+Math.random()*5;for(let dy=-r;dy<=r;dy++)for(let dx=-r;dx<=r;dx++){let X=Math.floor(x+dx),Y=Math.floor(y+dy);if(X>=0&&X<W&&Y>=0&&Y<H&&dx*dx+dy*dy<r*r)world[Y][X]=0}}
-const player={x:120*S,y:40*S,vx:0,vy:0,w:14,h:30,on:false,dir:1,hp:100,inv:0,swing:0};
-const items=[{n:'Er',id:1,c:'#7a4d2e',q:99},{n:'Hierba',id:2,c:'#5a9e36',q:40},{n:'Piedra',id:3,c:'#777',q:40},{n:'Dirt',id:8,c:'#9b8060',q:40},{n:'Pick',id:0,c:'#d7d3c1',q:1},{n:'Espada',id:-1,c:'#d7d7e5',q:1}];
-let sel=4,keys={},mouse={x:0,y:0,down:false,px:0,py:0},spawned=0,day=0;
-function resize(){dpr=Math.min(devicePixelRatio||1,2);cw=innerWidth;ch=innerHeight;canvas.width=cw*dpr;canvas.height=ch*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);mini.width=150;mini.height=75}resize();addEventListener('resize',resize);
-const hot=document.querySelector('#hotbar');function renderHot(){hot.innerHTML=items.map((a,i)=>`<div class="slot ${i===sel?'sel':''}" data-i="${i}"><b>${i+1}</b><div class="swatch" style="background:${a.c}"></div><small>${a.q>1?a.q:''}</small></div>`).join('');hot.querySelectorAll('.slot').forEach(s=>s.onpointerdown=e=>{sel=+s.dataset.i;e.prevent.preventDefault?.()})}renderHot();
-addEventListener('keydown',e=>{keys[e.key.toLower=e.key.toLowerCase()]=true;if(/^Digit/.test(e.code)){sel=+e.code.slice(5)-1;if(sel>=0&&sel<items.length)renderHot()}if(e.key===' '){keys.jump=true;e.preventDefault()}});addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
-canvas.addEventListener('pointermove',e=>{let r=canvas.getBoundingRect();mouse.x=e.clientX-r.left+cx;mouse.y=e.clientY-r.top+cy});
-canvas.addEventListener('pointerdown',e=>{mouse.down=true;e.preventDefault()});addEventListener('pointerup',()=>mouse.down=false);canvas.addEventListener('contextmenu',e=>e.preventDefault());
-function bind(id,fn){let el=document.querySelector(id);let set=v=>fn(v);el.pointerdown=e=>{set(true);el.setPointerCapture(e.pointerId)};el.pointerup=()=>set(false);el.pointercancel=()=>set(false);el.pointerleave=()=>set(false)}
-bind('#left',v=>keys.left=v);bind('#right',v=>keys.right=v);bind('#jump',v=>keys.jump=v);
-document.querySelector('#mine').onpointerdown=e=>{mouse.down=true;e.preventDefault()};document.querySelector('#mine').onpointerup=()=>mouse.down=false;
-const enemies=[];function addEnemy(){let e={x:player.x+(Math.random()<.5?-400:400),y:player.y-100,vx:0,vy:0,hp:40,w:17,h:24,hit:0};for(let k=0;k<20;k++){let gx=Math.floor(e.x/S),gy=Math.floor(e.y/S);if(world[gy]?.[gx])break;e.y+=S}enemies.push(e)}
+const C={1:'#84533a',2:'#5aa13b',3:'#77787a',4:'#9a9b96',5:'#c3a64a',6:'#9b64c4',7:'#a5cbe0',8:'#a18a68'};
+const terrainX=x=>48+Math.floor(Math.sin(x*.19)*7+Math.sin(x*.57)*3+Math.sin(x*.09)*11);
+for(let x=0;x<W;x++)for(let y=0;y<H;y++){const base=terrainX(x);if(y===base)world[y][x]=2;else if(y>base){world[y][x]=(y-base>7&&((x*17+y*13)%29===0)?3:1)}}
+for(let i=0;i<22;i++){let x=10+Math.random()*240,y=55+Math.random()*28,r=3+Math.random()*5;for(let dy=-r;dy<=r;dy++)for(let dx=-r;dx<=r;dx++){let X=Math.floor(x+dx),Y=Math.floor(y+dy);if(X>=0&&X<W&&Y>=0&&Y<H&&dx*dx+dy*dy<r*r)world[Y][X]=0}}
+// Trees
+for(let x=20;x<W;x+=16+Math.floor(Math.random()*8)){const base=terrainX(x);for(let y=base-1;y>base-8;y--)if(world[y])world[y][x]=6;for(let dy=-12;dy<=-7;dy++)for(let dx=-3;dx<=3;dx++){let xx=x+dx,yy=base+dy;if(xx>=0&&xx<W&&yy>=0&&yy<H&&Math.abs(dx)+Math.abs(dy+10)<8)world[yy][xx]=2}}
+const player={x:120*S,y:(terrainX(120)-2)*S,vx:0,vy:0,w:14,h:30,on:false,dir:1,hp:100,inv:0,score:0};
+const items=[{name:'Raíz',id:1,c:'#84533a',q:99},{name:'Hierba',id:2,c:'#5aa13b',q:40},{name:'Piedra',id:3,c:'#77787a',q:40},{name:'Tierra',id:8,c:'#a18a68',q:40},{name:'Pico',id:0,c:'#d7d3c1',q:1},{name:'Espada',id:-1,c:'#e1e1ea',q:1}];
+const keys={},mouse={x:0,y:0,down:false};let touchAction=null,gameOver=false;
+function resize(){cw=innerWidth;ch=innerHeight;canvas.width=cw;canvas.height=ch;mini.width=150;mini.height=75}resize();addEventListener('resize',resize);
+const hot=document.querySelector('#hotbar');
+function renderHot(){hot.innerHTML=items.map((a,i)=>`<div class="slot ${i===sel?'sel':''}" data-i="${i}"><b>${i+1}</b><div class="swatch" style="background:${a.c}"></div><small>${a.q>1?a.q:''}</small></div>`).join('');hot.querySelectorAll('.slot').forEach(s=>s.onpointerdown=e=>{sel=+s.dataset.i;renderHot();e.stopPropagation()})}renderHot();
+addEventListener('keydown',e=>{const k=e.key.toLowerCase();keys[k]=true;if(/^digit/.test(e.code)){let n=+e.code.slice(5)-1;if(n>=0&&n<items.length){sel=n;renderHot()}}if(k===' '||k==='arrowup')e.preventDefault()});
+addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+canvas.addEventListener('pointermove',e=>{mouse.x=e.clientX+cx;mouse.y=e.clientY+cy});
+canvas.addEventListener('pointerdown',e=>{mouse.down=true;mouse.x=e.clientX+cx;mouse.y=e.clientY+cy;e.preventDefault()});
+addEventListener('pointerup',()=>mouse.down=false);canvas.addEventListener('contextmenu',e=>e.preventDefault());
+function bind(id,name){const el=document.querySelector(id);el.addEventListener('pointerdown',e=>{keys[name]=true;el.setPointerCapture(e.pointerId);e.preventDefault()});el.addEventListener('pointerup',()=>keys[name]=false);el.addEventListener('pointercancel',()=>keys[name]=false)}
+bind('#left','arrowleft');bind('#right','arrowright');bind('#jump',' ');
+document.querySelector('#mine').addEventListener('pointerdown',e=>{mouse.down=true;e.preventDefault()});document.querySelector('#mine').addEventListener('pointerup',()=>mouse.down=false);
 function solid(tx,ty){return tx>=0&&tx<W&&ty>=0&&ty<H&&world[ty][tx]!==0}
-function rects(a,b){return a.x<a.w&&false}
-function physics(o){o.vy=Math.min(o.vy+.55,13);o.x+=o.vx;o.y+=o.vy;let l=Math.floor(o.x/S),r=Math.floor((o.x+o.w-1)/S),t=Math.floor(o.y/S),b=Math.floor((o.y+o.h-1)/S);o.on=false;if(o.vx>0){for(let y=t;y<=b;y++)if(solid(r,y)){o.x=r*S-o.w;o.vx=0}}else if(o.vx<0){for(let y=t;y<=b;y++)if(solid(l,y)){o.x=(l+1)*S;o.vx=0}}l=Math.floor(o.x/S);r=Math.floor((o.x+o.w-1)/S);t=Math.floor(o.y/S);b=Math.floor((o.y+o.h-1)/S);if(o.vy>0){for(let x=l;x<=r;x++)if(solid(x,b)){o.y=b*S-o.h;o.vy=0;o.on=true}}else if(o.vy<0){for(let x=l;x<=r;x++)if(solid(x,t)){o.y=(t+1)*S;o.vy=0}}}
-let last=0,frame=0;
-function update(t){frame++;day=(t*.000015)%1;let acc=(keys.right?1:0)-(keys.left?1:0);player.vx+=acc*.55;player.vx*=.82;if(acc){player.dir=acc}if(keys.jump&&player.on){player.vy=-10;player.on=false}physics(player);if(mouse.down){let tx=Math.floor(mouse.x/S),ty=Math.floor(mouse.y/S),dx=(tx*S+12)-(player.x+7),dy=(ty*S+12)-(player.y+15);if(dx*dx+dy*dy<150*150){if(tx>=0&&tx<W&&ty>=0&&ty<H){if(items[sel].id>0&&world[ty][tx]===0){world[ty][tx]=items[sel].id}else if(items[sel].id===0&&world[ty][tx]){world[ty][tx]=0}else if(items[sel].id===-1){for(let e of enemies)if(Math.abs(e.x-player.x)<40&&Math.abs(e.y-player.y)<40)e.hp-=2}}}}if(frame%240===0&&enemies.length<5&&day>.62)addEnemy();for(let i=enemies.length-1;i>=0;i--){let e=enemies[i];let dir=Math.sign(player.x-e.x);e.vx+=dir*.18;e.vx*=.88;if(Math.abs(e.x-player.x)<200)e.x+=e.vx;e.vy=Math.min(e.vy+.45,12);physics(e);if(Math.abs(e.x-player.x)<18&&Math.abs(e.y-player.y)<26&&player.inv<=0){player.hp-=10;player.inv=90;player.vx=(player.x-e.x>0?1:-1)*7;player.vy=-5}if(e.hp<=0)enemies.splice(i,1)}if(player.inv>0)player.inv--;if(player.hp<=0){player.hp=100;player.x=120*S;player.y=40*S;player.vx=0;player.vy=0}spawned++;cx+=(player.x-cw/2-cx)*.09;cy+=(player.y-ch*.55-cy)*.09;cx=Math.max(0,Math.min(W*S-cw,cx));cy=Math.max(0,Math.min(H*S-ch,cy));}
-function sky(){let g=ctx.createLinearGradient(0,0,0,ch);g.addColorStop(0,day>.62?'#10152d':'#78b8ed');g.addColorStop(1,day>.62?'#25233a':'#b9d9ef');ctx.fillStyle=g;ctx.fillRect(0,0,cw,ch);let sunX=cw*.78-(day-.5)*cw*.7,sunY=100-Math.sin(day*Math.PI)*100;ctx.fillStyle=day>.62?'#eef4ff':'#ffe89a';ctx.beginPath();ctx.arc(sunX,sunY,26,0,7);ctx.fill();ctx.fillStyle='rgba(255,255,255,.35)';for(let i=0;i<7;i++){let x=((i*280-t%14000*.01)% (cw+300))-100,y=55+(i%3)*38;ctx.beginPath();ctx.ellipse(x,y,42,10,0,0,7);ctx.fill();}}
-function draw(){sky();let sx=Math.floor(cx/S),sy=Math.floor(cy/S),ex=Math.ceil((cx+cw)/S),ey=Math.ceil((cy+ch)/S);for(let y=Math.max(0,sy);y<Math.min(H,ey);y++)for(let x=Math.max(0,sx);x<Math.min(W,ex);x++){let id=world[y][x];if(id){let px=Math.floor(x*S-cx),py=Math.floor(y*S-cy);ctx.fillStyle=colors[id]||'#777';ctx.fillRect(px,py,S,S);ctx.fillStyle='rgba(255,255,255,.12)';ctx.fillRect(px,py,S,3);ctx.fillStyle='rgba(0,0,0,.12)';ctx.fillRect(px+S-4,py+4,4,S-4)}}
-// player
-let px=Math.floor(player.x-cx),py=Math.floor(player.y-cy);ctx.fillStyle=player.inv&&frame%6<3?'rgba(255,255,255,.25)':'#d69b75';ctx.fillRect(px+3,py+2,9,8);ctx.fillStyle='#5b3824';ctx.fillRect(px+2,py,11,5);ctx.fillStyle='#3b66a4';ctx.fillRect(px+2,py+10,11,13);ctx.fillStyle='#d69b75';ctx.fillRect(px,py+12,3,10);ctx.fillRect(px+12,py+12,3,10);ctx.fillStyle='#4a3a5c';ctx.fillRect(px+2,py+23,5,7);ctx.fillRect(px+9,py+23,5,7);if(player.dir<0){ctx.fillStyle='#b9a27a';ctx.fillRect(px-7,py+17,10,3)}
-for(let e of enemies){let ex=Math.floor(e.x-cx),ey=Math.floor(e.y-cy);ctx.fillStyle='#c94343';ctx.fillRect(ex,ey+4,17,17);ctx.fillStyle='#8f2525';ctx.fillRect(ex-2,ey+12,3,9);ctx.fillRect(ex+16,ey+12,3,9);ctx.fillStyle='#fff';ctx.fillRect(ex+4,ey+7,3,3);ctx.fillRect(ex+11,ey+7,3,3)}
-// cursor
-if(mouse.down||matchMedia('(pointer:fine)').matches){let mx=mouse.x-cx,my=mouse.y-cy;ctx.strokeStyle='rgba(255,255,220,.75)';ctx.lineWidth=2;ctx.strokeRect(Math.floor(mouse.x/S)*S-cx,Math.floor(mouse.y/S)*S-cy,S,S)}
-// mini
-mctx.clearRect(0,0,150,75);for(let y=0;y<H;y+=2)for(let x=0;x<W;x+=2){if(world[y]?.[x]){mctx.fillStyle=colors[world[y][x]];mctx.fillRect(x/W*150,y/H*75,1,1)}}mctx.fillStyle='#fff';mctx.fillRect(player.x/S/W*150,player.y/S/H*75,2,2);mctx.strokeStyle='#fff';mctx.strokeRect(cx/S/W*150,cy/S/H*75,cw/S/W*150,ch/S/H*75);
-let hh=8+day*8,hhm=8+day*24;let hour=Math.floor(hhm)%24,mins=Math.floor((hhm%1)*60);document.querySelector('#clock').textContent=`${String(hour%12||12).padStart(2,'0')}:${String(mins).padStart(2,'0')} ${hour>=12?'PM':'AM'}`;document.querySelector('#hpbar').style.width=player.hp+'%';let hours=[5,9,17,20];document.querySelector('#weather').textContent=day<.35?'Día claro':day<.7?'Atardecer':'Noche oscura';}
-function loop(t){update(t);draw();requestAnimationFrame(loop)}requestAnimationFrame(loop);
+function physics(o){o.on=false;o.vy=Math.min(o.vy+.55,13);o.x+=o.vx;o.y+=o.vy;let l=Math.floor(o.x/S),r=Math.floor((o.x+o.w-1)/S),t=Math.floor(o.y/S),b=Math.floor((o.y+o.h-1)/S);if(o.vx>0){for(let y=t;y<=b;y++)if(solid(r,y)){o.x=r*S-o.w;o.vx=0}}else if(o.vx<0){for(let y=t;y<=b;y++)if(solid(l,y)){o.x=(l+1)*S;o.vx=0}}l=Math.floor(o.x/S);r=Math.floor((o.x+o.w-1)/S);t=Math.floor(o.y/S);b=Math.floor((o.y+o.h-1)/S);if(o.vy>0){for(let x=l;x<=r;x++)if(solid(x,b)){o.y=b*S-o.h;o.vy=0;o.on=true}}else if(o.vy<0){for(let x=l;x<=r;x++)if(solid(x,t)){o.y=(t+1)*S;o.vy=0}}}
+const enemies=[];
+function spawnEnemy(){let side=Math.random()<.5?-1:1,x=Math.max(24,Math.min(W*S-24,player.x+side*(350+Math.random()*300))),y=player.y-180;for(let k=0;k<30;k++){let gx=Math.floor(x/S),gy=Math.floor(y/S);if(!solid(gx,gy)&&solid(gx,gy+2)){enemies.push({x,y:y-20,vx:0,vy:0,w:17,h:24,hp:40,hit:0});return}y+=S}}
+function action(){let tx=Math.floor(mouse.x/S),ty=Math.floor(mouse.y/S),dx=(tx*S+12)-(player.x+7),dy=(ty*S+12)-(player.y+15);if(dx*dx+dy*dy>150*150)return;
+ if(tx<0||tx>=W||ty<0||ty>=H)return;const tool=items[sel];
+ if(tool.id>0){if(world[ty][tx]===0&&tool.q>0){world[ty][tx]=tool.id;tool.q--;renderHot()}}
+ else if(tool.id===0){if(world[ty][tx]!==0){world[ty][tx]=0}}
+ else{for(const e of enemies){if(Math.abs(e.x-player.x)<52&&Math.abs(e.y-player.y)<45){e.hp-=8;e.hit=10;e.vx=(e.x<player.x?-1:1)*4}}}}
+let actionCooldown=0;
+function update(){frame++;day=(day+.000018)%1;let acc=(keys.arrowright?1:0)-(keys.arrowleft?1:0);player.vx+=acc*.55;player.vx*=.82;if(acc)player.dir=acc;if((keys[' ']||keys.arrowup)&&player.on){player.vy=-10;player.on=false}physics(player);
+ if(mouse.down&&actionCooldown<=0){action();actionCooldown=items[sel].id<0?10:6}if(actionCooldown>0)actionCooldown--;
+ if(frame%420===0&&enemies.length<6&&day>.61)spawnEnemy();
+ for(let i=enemies.length-1;i>=0;i--){let e=enemies[i];let dir=Math.sign(player.x-e.x);if(Math.abs(player.x-e.x)<300)e.vx+=dir*.14;e.vx*=.88;physics(e);if(e.hit>0)e.hit--;if(Math.abs(e.x-player.x)<16&&Math.abs(e.y-player.y)<25&&player.inv<=0){player.hp-=10;player.inv=75;player.vx=(player.x-e.x>=0?1:-1)*7;player.vy=-5}if(e.hp<=0){enemies.splice(i,1);player.score+=25}}
+ if(player.inv>0)player.inv--;if(player.y>H*S){player.hp=100;player.x=120*S;player.y=(terrainX(120)-3)*S;player.vx=player.vy=0}
+ if(player.hp<=0){player.hp=100;player.x=120*S;player.y=(terrainX(120)-3)*S;player.vx=player.vy=0;player.score=Math.max(0,player.score-10)}
+ cx+=(player.x-cw/2-cx)*.09;cy+=(player.y-ch*.55-cy)*.09;cx=Math.max(0,Math.min(W*S-cw,cx));cy=Math.max(0,Math.min(H*S-ch,cy));}
+function drawSky(){let night=day>.68||day<.12;let g=ctx.createLinearGradient(0,0,0,ch);g.addColorStop(0,night?'#11162e':'#69ade0');g.addColorStop(1,night?'#29233e':'#b7d8e8');ctx.fillStyle=g;ctx.fillRect(0,0,cw,ch);let sx=cw*(.15+day*.7),sy=55-Math.sin(day*Math.PI)*75;ctx.fillStyle=night?'#edf1ff':'#ffe493';ctx.beginPath();ctx.arc(sx,sy,night?18:24,0,Math.PI*2);ctx.fill();ctx.fillStyle='rgba(255,255,255,.35)';for(let i=0;i<6;i++){let x=((i*290+day*300)% (cw+300))-100,y=48+(i%3)*32;ctx.beginPath();ctx.ellipse(x,y,42,9,0,0,Math.PI*2);ctx.fill()}}
+function draw(){drawSky();let sx=Math.max(0,Math.floor(cx/S)),sy=Math.max(0,Math.floor(cy/S)),ex=Math.min(W,Math.ceil((cx+cw)/S)),ey=Math.min(H,Math.ceil((cy+ch)/S));for(let y=sy;y<ey;y++)for(let x=sx;x<ex;x++){let id=world[y][x];if(!id)continue;let px=x*S-cx,py=y*S-cy;ctx.fillStyle=C[id];ctx.fillRect(px,py,S,S);ctx.fillStyle='rgba(255,255,255,.12)';ctx.fillRect(px,py,S,3);ctx.fillStyle='rgba(0,0,0,.12)';ctx.fillRect(px+S-4,py+4,4,S-4);if(id===2){ctx.fillStyle='#77bd47';ctx.fillRect(px,py,S,4)}}
+ let px=player.x-cx,py=player.y-cy;if(!(player.inv&&frame%6<3)){ctx.fillStyle='#d69b75';ctx.fillRect(px+3,py+2,9,8);ctx.fillStyle='#5b3824';ctx.fillRect(px+2,py,11,5);ctx.fillStyle='#3b66a4';ctx.fillRect(px+2,py+10,11,13);ctx.fillStyle='#d69b75';ctx.fillRect(px,py+12,3,10);ctx.fillRect(px+12,py+12,3,10);ctx.fillStyle='#4a3a5c';ctx.fillRect(px+2,py+23,5,7);ctx.fillRect(px+9,py+23,5,7)}
+ for(const e of enemies){let ex=e.x-cx,ey=e.y-cy;ctx.fillStyle=e.hit?'#fff':'#b93838';ctx.fillRect(ex,ey+4,17,17);ctx.fillStyle='#8f2525';ctx.fillRect(ex-2,ey+12,3,9);ctx.fillRect(ex+16,ey+12,3,9);ctx.fillStyle='#fff';ctx.fillRect(ex+4,ey+7,3,3);ctx.fillRect(ex+11,ey+7,3,3);ctx.fillStyle='#3a2020';ctx.fillRect(ex,ey,17,3);ctx.fillStyle='#d84a48';ctx.fillRect(ex,ey,17*(e.hp/40),3)}
+ if(mouse.down||matchMedia('(pointer:fine)').matches){ctx.strokeStyle='rgba(255,255,220,.75)';ctx.lineWidth=2;ctx.strokeRect(Math.floor(mouse.x/S)*S-cx,Math.floor(mouse.y/S)*S-cy,S,S)}
+ mctx.clearRect(0,0,150,75);for(let y=0;y<H;y+=3)for(let x=0;x<W;x+=3)if(world[y][x]){mctx.fillStyle=C[world[y][x]];mctx.fillRect(x/W*150,y/H*75,1,1)}mctx.fillStyle='#fff';mctx.fillRect(player.x/S/W*150,player.y/S/H*75,2,2);
+ let hours=Math.floor((6+day*24)%24),mins=Math.floor(((6+day*24)%1)*60);document.querySelector('#clock').textContent=`${String(hours%12||12).padStart(2,'0')}:${String(mins).padStart(2,'0')} ${hours>=12?'PM':'AM'}`;document.querySelector('#hpbar').style.width=player.hp+'%';document.querySelector('#weather').textContent=day>.68||day<.12?'Noche oscura':day>.55?'Atardecer':'Día claro';document.querySelector('.hearts')?.replaceChildren();const hearts=document.querySelector('#hearts');hearts.textContent='♥'.repeat(Math.ceil(player.hp/20))+'♡'.repeat(5-Math.ceil(player.hp/20));}
+function loop(){update();draw();requestAnimationFrame(loop)}requestAnimationFrame(loop);
 </script></body></html>
